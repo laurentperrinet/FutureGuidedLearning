@@ -1,10 +1,8 @@
 import pickle
 import torch
 from torch.utils.data import Dataset
-<<<<<<< HEAD
 from utils import MackeyGlass
-=======
->>>>>>> 07c6981c24b9b0cf889dc0ebfcffe739062da438
+
 # Assuming the MackeyGlass class and dependencies (jitcdde_lyap, numpy) are available
 
 # Define the parameters for the Mackey-Glass series
