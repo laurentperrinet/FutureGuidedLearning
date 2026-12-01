@@ -11,4 +11,5 @@ mne
 stft
 argparse
 hickle
+jitcdde
 pip

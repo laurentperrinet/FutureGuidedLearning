@@ -1,3 +1,6 @@
+import os
+# Set before importing torch so that operators missing on Apple Silicon (MPS) fall back to the CPU.
+os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 import argparse
 import pickle
 import torch
@@ -7,8 +10,9 @@ import numpy as np
 from tqdm import tqdm
 from utils.utils import RNN, create_time_series_dataset, KL
 
-# Check for GPU
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+# Prefer an NVIDIA GPU, then Apple Silicon (MPS), then the CPU
+device = torch.device("cuda") if torch.cuda.is_available() else torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
+print(f"Using {device}")
 
 class EarlyStopper:
     def __init__(self, patience=5, min_delta=1e-4):
