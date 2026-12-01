@@ -10,7 +10,9 @@ import os
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 import argparse
 import pickle
+import sys
 from collections import deque
+from pathlib import Path
 
 import torch
 import torch.nn as nn
@@ -19,7 +21,14 @@ import torch.nn.functional as F
 import numpy as np
 from tqdm import tqdm
 
+# Running `python drift_exp.py` from exp/ puts exp/ (not mackey_glass/) on sys.path,
+# so add the parent folder explicitly to make the `utils` package importable.
+ROOT_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT_DIR))
 from utils.utils import RNN, create_time_series_dataset, KL
+
+# Resolved from the script location, so the data is found whatever the current folder is.
+DATA_PATH = ROOT_DIR / "data.pkl"
 
 # —— Device setup ——
 # Prefer an NVIDIA GPU, then Apple Silicon (MPS), then the CPU
@@ -131,7 +140,7 @@ def train_student_model(student_horizon, alpha, num_bins, val_size, test_size,
     lr          = 1e-4
 
     # load data
-    with open("data.pkl", "rb") as f:
+    with open(DATA_PATH, "rb") as f:
         data = pickle.load(f)
 
     # prepare datasets

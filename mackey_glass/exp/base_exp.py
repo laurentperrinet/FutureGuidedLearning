@@ -3,12 +3,22 @@ import os
 os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 import argparse
 import pickle
+import sys
+from pathlib import Path
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 import numpy as np
 from tqdm import tqdm
+
+# Running `python base_exp.py` from exp/ puts exp/ (not mackey_glass/) on sys.path,
+# so add the parent folder explicitly to make the `utils` package importable.
+ROOT_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT_DIR))
 from utils.utils import RNN, create_time_series_dataset, KL
+
+# Resolved from the script location, so the data is found whatever the current folder is.
+DATA_PATH = ROOT_DIR / "data.pkl"
 
 # Prefer an NVIDIA GPU, then Apple Silicon (MPS), then the CPU
 device = torch.device("cuda") if torch.cuda.is_available() else torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
@@ -54,7 +64,7 @@ def train_student_model(student_horizon, alpha, num_bins,
     lr            = 1e-4
 
     # load data
-    with open("data.pkl","rb") as f:
+    with open(DATA_PATH, "rb") as f:
         data = pickle.load(f)
 
     # teacher (1-step, offset=H-1)
