@@ -1,3 +1,6 @@
+import os
+# Set before importing torch so that operators missing on Apple Silicon (MPS) fall back to the CPU.
+os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 import argparse
 import json
 import torch
@@ -10,6 +13,9 @@ from sklearn.metrics import roc_auc_score
 from utils.load_signals_student import PrepDataStudent
 from utils.prep_data_student import train_val_test_split_continual_s
 from models.model import CNN_LSTM_Model
+from utils.device import select_device, DEVICE_CHOICES
+
+device = select_device("auto")  # overridden by --device in __main__
 
 
 def distill_student_model(target, epochs, trials, optimizer_type, alpha, temperature):
@@ -41,7 +47,7 @@ def distill_student_model(target, epochs, trials, optimizer_type, alpha, tempera
 
     # Load the teacher model for the given patient
     path = f'{student_settings["checkptdir"]}/Patient_{target}_detection'
-    teacher = torch.load(path)
+    teacher = torch.load(path, map_location=device, weights_only=False)
 
     # Prepare ictal and interictal data
     ictal_X, ictal_y = PrepDataStudent(
@@ -56,9 +62,9 @@ def distill_student_model(target, epochs, trials, optimizer_type, alpha, tempera
         ictal_X, ictal_y, interictal_X, interictal_y, 0.35
     )
 
-    # Convert training data to PyTorch tensors and move to GPU
-    Y_train = torch.tensor(y_train).long().to("cuda")
-    X_train = torch.tensor(X_train).float().to("cuda")
+    # Convert training data to PyTorch tensors and move to the device
+    Y_train = torch.tensor(y_train).long().to(device)
+    X_train = torch.tensor(X_train).float().to(device)
 
     # Create a DataLoader for the training set
     train_dataset = TensorDataset(X_train, Y_train)
@@ -68,7 +74,7 @@ def distill_student_model(target, epochs, trials, optimizer_type, alpha, tempera
         print(f"\nPatient {target} | Alpha: {alpha:.2f} | Trial {trial + 1}/{trials}")
 
         # Instantiate a new student model for each trial
-        student = CNN_LSTM_Model(X_train.shape).to("cuda")
+        student = CNN_LSTM_Model(X_train.shape).to(device)
 
         ce_loss = nn.CrossEntropyLoss()
         if optimizer_type == "Adam":
@@ -89,7 +95,7 @@ def distill_student_model(target, epochs, trials, optimizer_type, alpha, tempera
             total_loss = 0
 
             for X_batch, Y_batch in train_loader:
-                X_batch, Y_batch = X_batch.to("cuda"), Y_batch.to("cuda")
+                X_batch, Y_batch = X_batch.to(device), Y_batch.to(device)
 
                 student_logits = student(X_batch)
                 with torch.no_grad():
@@ -119,8 +125,8 @@ def distill_student_model(target, epochs, trials, optimizer_type, alpha, tempera
 
         # Evaluate the student model on the test set
         student.eval()
-        X_tensor = torch.tensor(X_test).float().to("cuda")
-        y_tensor = torch.tensor(y_test).long().to("cuda")
+        X_tensor = torch.tensor(X_test).float().to(device)
+        y_tensor = torch.tensor(y_test).long().to(device)
 
         with torch.no_grad():
             predictions = student(X_tensor)
@@ -184,7 +190,12 @@ if __name__ == "__main__":
         help="Temperature for distillation (default: 4)",
     )
 
+    parser.add_argument("--device", choices=DEVICE_CHOICES, default="auto",
+                        help="Training device; 'auto' = cuda, then mps, then cpu")
     args = parser.parse_args()
+    # Module-level name read by the training functions at call time
+    device = select_device(args.device)
+    print(f"Using {device}")
 
     # List of patients to process
     patient_list = ["1", "2", "3", "5", "9", "10", "13", "18", "19", "20", "21", "23"]

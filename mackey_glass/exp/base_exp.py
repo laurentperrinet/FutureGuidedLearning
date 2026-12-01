@@ -15,14 +15,13 @@ from tqdm import tqdm
 # so add the parent folder explicitly to make the `utils` package importable.
 ROOT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT_DIR))
-from utils.utils import RNN, create_time_series_dataset, KL
+from utils.utils import RNN, create_time_series_dataset, KL, select_device, DEVICE_CHOICES
 
 # Resolved from the script location, so the data is found whatever the current folder is.
 DATA_PATH = ROOT_DIR / "data.pkl"
 
 # Prefer an NVIDIA GPU, then Apple Silicon (MPS), then the CPU
-device = torch.device("cuda") if torch.cuda.is_available() else torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
-print(f"Using {device}")
+device = select_device("auto")  # overridden by --device in __main__
 
 class EarlyStopper:
     def __init__(self, patience=5, min_delta=1e-4):
@@ -52,10 +51,10 @@ def train_student_model(student_horizon, alpha, num_bins,
                         temperature, lookback_window, batch_size,
                         patience=5):
     torch.manual_seed(42)
-    print(f"\nTraining | Horizon={student_horizon} Alpha={alpha} "
-          f"Num bins={num_bins} Val size={val_size} Test size={test_size}"
-          f"Epochs={epochs} Temp={temperature} "
-          f"Lookback={lookback_window} Batch={batch_size}")
+    print(f"\nTraining | Horizon={student_horizon}, Alpha={alpha}, "
+          f"Num bins={num_bins}, Val size={val_size}, Test size={test_size}, "
+          f"Epochs={epochs}, Temp={temperature}, "
+          f"Lookback={lookback_window}, Batch={batch_size}")
 
     # hyperparams
     hidden_size   = 128
@@ -233,8 +232,13 @@ if __name__ == "__main__":
                         help="Fraction of data for validation")
     parser.add_argument("--test_size", type=float, default=0.2,
                         help="Fraction of data for testing")
+    parser.add_argument("--device", choices=DEVICE_CHOICES, default="auto",
+                        help="Training device; 'auto' = cuda, then mps, then cpu")
 
     args = parser.parse_args()
+    # Module-level name read by train_student_model at call time
+    device = select_device(args.device)
+    print(f"Using {device}")
 
     results = train_student_model(
         student_horizon   = args.horizon,

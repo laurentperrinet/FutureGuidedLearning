@@ -1,6 +1,8 @@
+import os
+# Set before importing torch so that operators missing on Apple Silicon (MPS) fall back to the CPU.
+os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 import argparse
 import json
-import os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -12,6 +14,9 @@ import numpy as np
 from utils.load_signals_student import PrepDataStudent
 from utils.prep_data_student import train_val_test_split_continual_s
 from models.models import CNN_LSTM_Model
+from utils.device import select_device, DEVICE_CHOICES
+
+device = select_device("auto")  # overridden by --device in __main__
 
 
 def ROC_threshold(y_true, y_probs):
@@ -69,7 +74,7 @@ def train_student_model(target, student_model, epochs, temperature, optimizer_ty
         return []
 
     # Load teacher model
-    teacher = torch.load(model_path)
+    teacher = torch.load(model_path, map_location=device, weights_only=False)
     teacher.eval()
 
     # Load ictal and interictal data
@@ -81,9 +86,9 @@ def train_student_model(target, student_model, epochs, temperature, optimizer_ty
         ictal_X, ictal_y, interictal_X, interictal_y, 0.35
     )
 
-    # Convert training data to PyTorch tensors and move to GPU
-    Y_train = torch.tensor(y_train).long().to('cuda')
-    X_train = torch.tensor(X_train).float().to('cuda')
+    # Convert training data to PyTorch tensors and move to the device
+    Y_train = torch.tensor(y_train).long().to(device)
+    X_train = torch.tensor(X_train).float().to(device)
 
     # Create DataLoader for training
     train_dataset = TensorDataset(X_train, Y_train)
@@ -96,7 +101,7 @@ def train_student_model(target, student_model, epochs, temperature, optimizer_ty
 
         # Initialize student model
         if student_model == 'CNN_LSTM':
-            student = CNN_LSTM_Model(X_train.shape).to('cuda')
+            student = CNN_LSTM_Model(X_train.shape).to(device)
         else:
             raise ValueError("Invalid student model. Only 'CNN_LSTM' is supported.")
 
@@ -116,7 +121,7 @@ def train_student_model(target, student_model, epochs, temperature, optimizer_ty
             total_loss = 0
 
             for X_batch, Y_batch in train_loader:
-                X_batch, Y_batch = X_batch.to("cuda"), Y_batch.to("cuda")
+                X_batch, Y_batch = X_batch.to(device), Y_batch.to(device)
 
                 with torch.no_grad():
                     teacher_logits = teacher(X_batch)
@@ -143,8 +148,8 @@ def train_student_model(target, student_model, epochs, temperature, optimizer_ty
 
         # Evaluate the trained model
         student.eval()
-        X_tensor = torch.tensor(X_test).float().to('cuda')
-        y_tensor = torch.tensor(y_test).long().to('cuda')
+        X_tensor = torch.tensor(X_test).float().to(device)
+        y_tensor = torch.tensor(y_test).long().to(device)
 
         with torch.no_grad():
             predictions = student(X_tensor)
@@ -191,7 +196,12 @@ if __name__ == '__main__':
     parser.add_argument("--alpha", type=float, required=True, 
                         help="Alpha value for loss weighting (cross-entropy weight)")
 
+    parser.add_argument("--device", choices=DEVICE_CHOICES, default="auto",
+                        help="Training device; 'auto' = cuda, then mps, then cpu")
     args = parser.parse_args()
+    # Module-level name read by the training functions at call time
+    device = select_device(args.device)
+    print(f"Using {device}")
 
     results = train_student_model(args.subject, args.model, args.epochs, args.temperature, args.optimizer, args.alpha)
 

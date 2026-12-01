@@ -1,3 +1,6 @@
+import os
+# Set before importing torch so that operators missing on Apple Silicon (MPS) fall back to the CPU.
+os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 import argparse
 import json
 import torch
@@ -5,7 +8,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader, TensorDataset
 from tqdm import tqdm
-from models import MViT
+from models.models import MViT
 import numpy as np
 import pandas as pd
 from scipy.io import loadmat
@@ -15,6 +18,9 @@ import stft
 from utils.load_signals_teacher import PrepDataTeacher, makedirs
 from utils.prep_data_teacher import train_val_test_split_continual_t
 from models.models import CNN_LSTM_Model
+from utils.device import select_device, DEVICE_CHOICES
+
+device = select_device("auto")  # overridden by --device in __main__
 
 
 def train_teacher_model(target, epochs, optimizer_type, freq, teacher_channels, model):
@@ -66,13 +72,13 @@ def train_teacher_model(target, epochs, optimizer_type, freq, teacher_channels, 
                 hidden_dim=256,
                 num_layers=4,
                 dropout=0.1
-            ).to('cuda')
+            ).to(device)
     else:
-        teacher = CNN_LSTM_Model(X_train.shape).to('cuda')
+        teacher = CNN_LSTM_Model(X_train.shape).to(device)
 
     # Convert training data to PyTorch tensors
-    Y_train = torch.tensor(y_train).long().to('cuda')
-    X_train = torch.tensor(X_train).float().to('cuda')
+    Y_train = torch.tensor(y_train).long().to(device)
+    X_train = torch.tensor(X_train).float().to(device)
 
     # Create DataLoader for training
     train_dataset = TensorDataset(X_train, Y_train)
@@ -95,7 +101,7 @@ def train_teacher_model(target, epochs, optimizer_type, freq, teacher_channels, 
         total_loss = 0
 
         for X_batch, Y_batch in train_loader_teacher:
-            X_batch, Y_batch = X_batch.to("cuda"), Y_batch.to("cuda")
+            X_batch, Y_batch = X_batch.to(device), Y_batch.to(device)
 
             # Forward pass
             outputs = teacher(X_batch)
@@ -139,7 +145,12 @@ if __name__ == '__main__':
     parser.add_argument("--channels", type=int, default=15, help="Number of EEG channels to use (default: 15)")
     parser.add_argument("--model", type=str, choices=['CNN_LSTM', 'MViT'], default='CNN_LSTM',
                         help="Model type: 'CNN_LSTM' or 'MViT' (default: CNN_LSTM)")
+    parser.add_argument("--device", choices=DEVICE_CHOICES, default="auto",
+                        help="Training device; 'auto' = cuda, then mps, then cpu")
     args = parser.parse_args()
+    # Module-level name read by the training functions at call time
+    device = select_device(args.device)
+    print(f"Using {device}")
 
     # List of default subjects (4 dogs, 4 patients)
     subject_list = ['Dog_1', 'Dog_2', 'Dog_3', 'Dog_4', 'Patient_3', 'Patient_5', 'Patient_6', 'Patient_7']

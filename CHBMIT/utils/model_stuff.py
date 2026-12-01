@@ -4,8 +4,10 @@ import numpy as np
 from sklearn.metrics import roc_auc_score, confusion_matrix
 
 def training_interpretability(model, loader):
+    # Follow the model's device (cuda, mps or cpu) instead of assuming CUDA
+    device = next(model.parameters()).device
     for X_batch, y_batch in loader:
-        X_tensor, y_tensor = X_batch.to("cuda"), y_batch.to("cuda")
+        X_tensor, y_tensor = X_batch.to(device), y_batch.to(device)
     with torch.no_grad():
         predictions = model(X_tensor)
     predictions = F.softmax(predictions)

@@ -25,15 +25,14 @@ from tqdm import tqdm
 # so add the parent folder explicitly to make the `utils` package importable.
 ROOT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT_DIR))
-from utils.utils import RNN, create_time_series_dataset, KL
+from utils.utils import RNN, create_time_series_dataset, KL, select_device, DEVICE_CHOICES
 
 # Resolved from the script location, so the data is found whatever the current folder is.
 DATA_PATH = ROOT_DIR / "data.pkl"
 
 # —— Device setup ——
 # Prefer an NVIDIA GPU, then Apple Silicon (MPS), then the CPU
-device = torch.device("cuda") if torch.cuda.is_available() else torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
-print(f"Using {device}")
+device = select_device("auto")  # overridden by --device in __main__
 
 class EarlyStopper:
     def __init__(self, patience=5, min_delta=1e-4):
@@ -129,9 +128,9 @@ def train_student_model(student_horizon, alpha, num_bins, val_size, test_size,
                         use_ph=False, ph_delta=0.005, ph_lambda=1.0, ph_window=50, 
                         ph_retrain_epochs=3, patience=5):
     torch.manual_seed(42)
-    print(f"\nTraining | Horizon={student_horizon} Alpha={alpha} "
-          f"Epochs={epochs} Temp={temperature} "
-          f"Use_PH={use_ph} Delta={ph_delta} Lambda={ph_lambda}")
+    print(f"\nTraining | Horizon={student_horizon}, Alpha={alpha}, "
+          f"Epochs={epochs}, Temp={temperature}, "
+          f"Use_PH={use_ph}, Delta={ph_delta}, Lambda={ph_lambda}")
 
     # hyperparams
     hidden_size = 128
@@ -281,6 +280,14 @@ def train_student_model(student_horizon, alpha, num_bins, val_size, test_size,
 
 
 if __name__ == "__main__":
+    # Only --device is parsed: the full command-line interface below is disabled
+    # and the hard-coded sweep at the end of this block is what actually runs.
+    device_parser = argparse.ArgumentParser(description="Page-Hinkley FGL sweep")
+    device_parser.add_argument("--device", choices=DEVICE_CHOICES, default="auto",
+                               help="Training device; 'auto' = cuda, then mps, then cpu")
+    # Module-level name read by train_student_model and evaluate at call time
+    device = select_device(device_parser.parse_args().device)
+    print(f"Using {device}")
     '''
     parser = argparse.ArgumentParser(
         description="Future-Guided Learning for Time-Series Forecasting"

@@ -320,3 +320,25 @@ def KL(student_logits, teacher_logits, temperature, alpha):
     # batchmean KL and rescale by T^2
     kd = F.kl_div(log_p_s, p_t, reduction='batchmean') * (temperature ** 2)
     return (1.0 - alpha) * kd
+
+
+DEVICE_CHOICES = ("auto", "cuda", "mps", "cpu")
+
+
+def select_device(name="auto"):
+    """
+    Returns the torch device on which to train.
+
+    Args:
+        name (str): one of DEVICE_CHOICES. "auto" prefers an NVIDIA GPU, then
+            Apple Silicon (MPS), then the CPU.
+
+    Returns:
+        torch.device: the selected device.
+
+    Forcing "cpu" is useful for this small RNN: with small batches, the kernel
+    launch overhead makes MPS about ten times slower per step than the CPU.
+    """
+    if name == "auto":
+        return torch.device("cuda") if torch.cuda.is_available() else torch.device("mps") if torch.backends.mps.is_available() else torch.device("cpu")
+    return torch.device(name)

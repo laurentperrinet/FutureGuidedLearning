@@ -1,6 +1,8 @@
+import os
+# Set before importing torch so that operators missing on Apple Silicon (MPS) fall back to the CPU.
+os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 import argparse
 import json
-import os
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -17,6 +19,9 @@ from utils.save_load import save_pickle_file, load_pickle_file, save_hickle_file
 from models.models import CNN_LSTM_Model
 from utils.prep_data_teacher import train_val_test_split_continual_t
 from utils.load_signals_teacher import PrepDataTeacher, make_teacher, makedirs
+from utils.device import select_device, DEVICE_CHOICES
+
+device = select_device("auto")  # overridden by --device in __main__
 
 
 def train_teacher_model(target, epochs):
@@ -59,16 +64,16 @@ def train_teacher_model(target, epochs):
         ictal_X, ictal_y, interictal_X, interictal_y, 0.0, no_test=True
     )
 
-    # Convert training data to PyTorch tensors and move to GPU
-    Y_train = torch.tensor(y_train).long().to('cuda')
-    X_train = torch.tensor(X_train).float().to('cuda')
+    # Convert training data to PyTorch tensors and move to the device
+    Y_train = torch.tensor(y_train).long().to(device)
+    X_train = torch.tensor(X_train).float().to(device)
 
     # Create DataLoader for training
     train_dataset = TensorDataset(X_train, Y_train)
     train_loader_teacher = DataLoader(dataset=train_dataset, batch_size=32, shuffle=False)
 
     # Model creation
-    teacher = CNN_LSTM_Model(X_train.shape).to('cuda')
+    teacher = CNN_LSTM_Model(X_train.shape).to(device)
     ce_loss = nn.CrossEntropyLoss()
     optimizer = torch.optim.SGD(teacher.parameters(), lr=5e-4, momentum=0.9)
 
@@ -79,7 +84,7 @@ def train_teacher_model(target, epochs):
         total_loss = 0
 
         for X_batch, Y_batch in train_loader_teacher:
-            X_batch, Y_batch = X_batch.to("cuda"), Y_batch.to("cuda")
+            X_batch, Y_batch = X_batch.to(device), Y_batch.to(device)
 
             # Forward pass
             outputs = teacher(X_batch)
@@ -113,6 +118,11 @@ if __name__ == '__main__':
                         help="Target subject: 'Dog', 'Patient_1', or 'Patient_2'")
     parser.add_argument("--epochs", type=int, default=50, help="Number of training epochs (default: 50)")
 
+    parser.add_argument("--device", choices=DEVICE_CHOICES, default="auto",
+                        help="Training device; 'auto' = cuda, then mps, then cpu")
     args = parser.parse_args()
+    # Module-level name read by the training functions at call time
+    device = select_device(args.device)
+    print(f"Using {device}")
 
     train_teacher_model(args.subject, args.epochs)

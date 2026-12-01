@@ -1,4 +1,6 @@
 import os
+# Set before importing torch so that operators missing on Apple Silicon (MPS) fall back to the CPU.
+os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
 import argparse
 import json
 import torch
@@ -13,6 +15,9 @@ from utils.model_stuff import EarlyStopping
 from utils.load_signals_teacher import PrepDataTeacher
 from utils.prep_data_teacher import train_val_test_split_continual_t
 from models.model import CNN_LSTM_Model
+from utils.device import select_device, DEVICE_CHOICES
+
+device = select_device("auto")  # overridden by --device in __main__
 
 
 def train_teacher_model(target, epochs, optimizer_type, patience):
@@ -54,11 +59,11 @@ def train_teacher_model(target, epochs, optimizer_type, patience):
     )
 
     # Initialize the teacher model
-    teacher = CNN_LSTM_Model(X_train.shape).to("cuda")
+    teacher = CNN_LSTM_Model(X_train.shape).to(device)
 
-    # Convert training data to PyTorch tensors and move to GPU
-    Y_train = torch.tensor(y_train).long().to("cuda")
-    X_train = torch.tensor(X_train).float().to("cuda")
+    # Convert training data to PyTorch tensors and move to the device
+    Y_train = torch.tensor(y_train).long().to(device)
+    X_train = torch.tensor(X_train).float().to(device)
 
     # Create a DataLoader for the training set
     train_dataset = TensorDataset(X_train, Y_train)
@@ -83,7 +88,7 @@ def train_teacher_model(target, epochs, optimizer_type, patience):
         total_loss = 0
 
         for X_batch, Y_batch in train_loader:
-            X_batch, Y_batch = X_batch.to("cuda"), Y_batch.to("cuda")
+            X_batch, Y_batch = X_batch.to(device), Y_batch.to(device)
 
             # Forward pass
             teacher_logits = teacher(X_batch)
@@ -113,8 +118,8 @@ def train_teacher_model(target, epochs, optimizer_type, patience):
 
     # Evaluate the model on the test set
     teacher.eval()
-    X_tensor = torch.tensor(X_test).float().to("cuda")
-    y_tensor = torch.tensor(y_test).long().to("cuda")
+    X_tensor = torch.tensor(X_test).float().to(device)
+    y_tensor = torch.tensor(y_test).long().to(device)
 
     with torch.no_grad():
         predictions = teacher(X_tensor)
@@ -174,7 +179,12 @@ if __name__ == "__main__":
         "--patience", type=int, default=5, help="Early stopping patience (default: 5)"
     )
 
+    parser.add_argument("--device", choices=DEVICE_CHOICES, default="auto",
+                        help="Training device; 'auto' = cuda, then mps, then cpu")
     args = parser.parse_args()
+    # Module-level name read by the training functions at call time
+    device = select_device(args.device)
+    print(f"Using {device}")
 
     # List of patients to train models for
     patient_list = ["1", "2", "3", "5", "9", "10", "13", "18", "19", "20", "21", "23"]
