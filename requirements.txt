@@ -13,3 +13,7 @@ argparse
 hickle
 jitcdde
 pip
+joblib
+jupyter
+ipykernel
+nbconvert
