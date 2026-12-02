@@ -16,35 +16,14 @@ from tqdm import tqdm
 ROOT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT_DIR))
 from utils.utils import RNN, create_time_series_dataset, KL, select_device, DEVICE_CHOICES
+# The early stopper lives in utils.fgl, shared with the notebook workflow
+from utils.fgl import EarlyStopper
 
 # Resolved from the script location, so the data is found whatever the current folder is.
 DATA_PATH = ROOT_DIR / "data.pkl"
 
 # Prefer an NVIDIA GPU, then Apple Silicon (MPS), then the CPU
 device = select_device("auto")  # overridden by --device in __main__
-
-class EarlyStopper:
-    def __init__(self, patience=5, min_delta=1e-4):
-        self.patience   = patience
-        self.min_delta  = min_delta
-        self.best_loss  = float('inf')
-        self.counter    = 0
-        self.best_state = None
-
-    def step(self, current_loss, model):
-        # improvement?
-        if current_loss + self.min_delta < self.best_loss:
-            self.best_loss  = current_loss
-            self.counter    = 0
-            self.best_state = {k:v.cpu() for k,v in model.state_dict().items()}
-            return False    # don’t stop
-        else:
-            self.counter += 1
-            return (self.counter >= self.patience)
-
-    def restore(self, model):
-        if self.best_state:
-            model.load_state_dict(self.best_state)
 
 def train_student_model(student_horizon, alpha, num_bins, 
                         val_size, test_size, epochs,

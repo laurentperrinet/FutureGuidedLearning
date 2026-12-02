@@ -582,3 +582,29 @@ def mse_table(results):
         for alpha, res in r["student"].items():
             rows.append({**base, "model": f"FGL α = {alpha:.1f}", "mse": res["mse"]})
     return pd.DataFrame(rows)
+
+
+REFERENCE_BINS = 25  # Bin count in which the comparisons of the notebook are expressed
+
+
+def to_reference_bins(mse, num_bins, reference_bins=REFERENCE_BINS):
+    """Expresses an MSE on bin indices in the units of another bin count.
+
+    With B bins over the same amplitude range, a bin has width R / (B - 1). An
+    amplitude error therefore becomes an index error proportional to B - 1, and
+    the MSE on indices scales with (B - 1)^2. Multiplying by
+    ((reference_bins - 1) / (num_bins - 1))^2 gives the value that the same
+    amplitude error would have on the reference grid. For 50 bins against 25 this
+    factor is (24 / 49)^2, about 0.24.
+
+    This is an approximation: it assumes the error is spread evenly within each bin.
+
+    Args:
+        mse (float or np.ndarray): MSE in bin index squared (dimensionless).
+        num_bins (int): bin count in which mse was measured (dimensionless).
+        reference_bins (int): bin count of the reference grid (dimensionless).
+
+    Returns:
+        float or np.ndarray: the MSE in reference-bin index squared (dimensionless).
+    """
+    return mse * ((reference_bins - 1) / (num_bins - 1)) ** 2

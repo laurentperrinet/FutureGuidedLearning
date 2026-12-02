@@ -11,7 +11,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from utils.fgl import bin_centres
+from utils.fgl import bin_centres, to_reference_bins
 
 CM = 1 / 2.54                       # inches per centimetre; matplotlib takes figsize in inches
 GOLDEN_RATIO = (1 + 5 ** 0.5) / 2
@@ -110,33 +110,44 @@ def plot_fig4(result, n_show=200, n_train_show=300):
     return fig
 
 
-def plot_fig2(table, omit=()):
+def plot_fig2(table, omit=(), rescale=True):
     """MSE against forecast horizon, one panel per number of bins (article's Fig. 2).
+
+    With rescale=True, the MSE of each panel is expressed in 25-bin units (see
+    fgl.to_reference_bins), so that the two panels share one y-axis and can be
+    compared directly. With rescale=False, the raw bin-index MSE is drawn, and the
+    panels have their own y-axis.
 
     Args:
         table (pd.DataFrame): columns horizon (steps), num_bins (dimensionless),
             model (label) and mse (bin index squared), as made by fgl.mse_table.
-        omit (iterable of tuple): (num_bins, model, horizon) points left out for
-            clarity, as the article does for one 50-bin baseline point.
+        omit (iterable of tuple): (num_bins, model, horizon) points left out of the
+            plot, for example an outlier that is discussed in the text.
+        rescale (bool): if True, express both panels in 25-bin units and share the y-axis.
 
     Returns:
         matplotlib.figure.Figure: the figure, not yet saved.
     """
     omitted = set(omit)
+    if rescale:
+        ylabel = "MSE in 25-bin units (bin index squared)"
+    else:
+        ylabel = "MSE (bin index squared)"
     with plt.rc_context(STYLE):
         fig, axes = plt.subplots(1, 2, figsize=(WIDTH_CM * CM, HEIGHT_CM * CM),
-                                 constrained_layout=True)
+                                 sharey=rescale, constrained_layout=True)
         for ax, letter, bins in zip(axes, ("A", "B"), (25, 50)):
             sub = table[table["num_bins"] == bins]
             for model, group in sub.groupby("model", sort=False):
                 group = group.sort_values("horizon")
                 keep = [(bins, model, h) not in omitted for h in group["horizon"]]
                 group = group[keep]
-                ax.plot(group["horizon"], group["mse"], marker="o", markersize=3,
+                values = to_reference_bins(group["mse"], bins) if rescale else group["mse"]
+                ax.plot(group["horizon"], values, marker="o", markersize=3,
                         alpha=0.8, color=MODEL_COLOURS.get(model), label=model)
             ax.set_title(f"({letter}) {bins} bins")
             ax.set_xlabel("Forecast horizon (steps)")
-            ax.set_ylabel("MSE (bin index squared)")
+            ax.set_ylabel(ylabel)
             ax.legend(frameon=False)
     return fig
 
